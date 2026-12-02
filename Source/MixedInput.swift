@@ -43,6 +43,7 @@ extension InputState {
         let entries: [QuickSymbolLayer.Entry]
         @objc let held: Bool
         @objc let originalASCII: InputState.ASCII?
+        @objc let recoveringReading: InputState.Inputting?
         let heldBuffer: ASCIIComposition?
         var editingComposition: ASCIIComposition? { originalASCII?.composition ?? heldBuffer }
         var markedComposition: InputState.ASCII? {
@@ -52,19 +53,31 @@ extension InputState {
         init(held: Bool, entries: [QuickSymbolLayer.Entry]) {
             self.entries = entries
             self.held = held; originalASCII = nil
+            recoveringReading = nil
             heldBuffer = held ? ASCIIComposition() : nil
             super.init()
         }
-        init(heldBuffer: ASCIIComposition, entries: [QuickSymbolLayer.Entry] = Preferences.fSymbolEntries) {
+        init(heldBuffer: ASCIIComposition, entries: [QuickSymbolLayer.Entry] = Preferences.fSymbolEntries,
+             recoveringReading: InputState.Inputting? = nil) {
             self.entries = entries
+            self.recoveringReading = recoveringReading
             held = true; originalASCII = nil; self.heldBuffer = heldBuffer; super.init()
+        }
+        @objc convenience init(recoveringReading: InputState.Inputting) {
+            self.init(heldBuffer: ASCIIComposition(), recoveringReading: recoveringReading)
         }
         @objc convenience init(held: Bool, originalASCII: InputState.ASCII) {
             self.init(held: held, originalASCII: originalASCII, entries: Preferences.fSymbolEntries)
         }
         init(held: Bool, originalASCII: InputState.ASCII, entries: [QuickSymbolLayer.Entry]) {
             self.entries = entries
+            recoveringReading = nil
             self.held = held; self.originalASCII = originalASCII; heldBuffer = nil; super.init()
+        }
+        func replacingEntries(_ entries: [QuickSymbolLayer.Entry]) -> QuickSymbols {
+            if let originalASCII { return QuickSymbols(held: held, originalASCII: originalASCII, entries: entries) }
+            if let heldBuffer { return QuickSymbols(heldBuffer: heldBuffer, entries: entries, recoveringReading: recoveringReading) }
+            return QuickSymbols(held: held, entries: entries)
         }
         var candidateCount: Int { entries.count }
         func candidate(at index: Int) -> String {
@@ -155,6 +168,10 @@ extension InputState {
 
 @objc class QuickSymbolHandler: NSObject {
     @objc static func end(state: InputState.QuickSymbols, stateCallback: (InputState) -> Void) {
+        if let original = state.recoveringReading {
+            stateCallback(original)
+            return
+        }
         if let buffer = state.heldBuffer, !buffer.raw.isEmpty {
             stateCallback(InputState.Committing(poppedText: buffer.raw))
         }
@@ -172,7 +189,11 @@ extension InputState {
         if let original = state.originalASCII {
             next = InputState.QuickSymbols(held: state.held,
                 originalASCII: original.replacing(composition: composition, predictionSuppressed: true), entries: state.entries)
-        } else { next = InputState.QuickSymbols(heldBuffer: composition, entries: state.entries) }
+        } else {
+            let unchanged = composition.raw == state.editingComposition?.raw
+            next = InputState.QuickSymbols(heldBuffer: composition, entries: state.entries,
+                recoveringReading: unchanged ? state.recoveringReading : nil)
+        }
         stateCallback(next)
     }
     private static func insert(_ text: String, state: InputState.QuickSymbols,
@@ -196,6 +217,7 @@ extension InputState {
     @objc static func handle(input: KeyHandlerInput, state: InputState.QuickSymbols,
                              stateCallback: (InputState) -> Void) -> Bool {
         if input.isCommandHold || input.isOptionHold || input.isControlHold {
+            if let original = state.recoveringReading { stateCallback(original); return false }
             if let original = state.editingComposition, !original.display.isEmpty {
                 stateCallback(InputState.Committing(poppedText: original.display))
             }

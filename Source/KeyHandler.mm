@@ -29,6 +29,7 @@
 #import "UTF8Helper.h"
 #import "UserOverrideModel.h"
 #import "reading_grid.h"
+#import "Engine/FHoldReading.h"
 
 #import <algorithm>
 #import <optional>
@@ -365,6 +366,36 @@ InputMode InputModePlainBopomofo = @"org.aibopomofo.inputmethod.AIBopomofo.Plain
     return text.empty() ? nil : [NSString stringWithUTF8String:text.c_str()];
 }
 
+- (BOOL)canRecoverIsolatedFWithState:(InputState *)state
+{
+    return [state isKindOfClass:[InputStateInputting class]] &&
+        ![state isKindOfClass:[InputStateASCII class]] &&
+        McBopomofo::CanRecoverIsolatedF(*_bpmfReadingBuffer);
+}
+
+- (BOOL)canBeginFHoldWithState:(InputState *)state
+{
+    return [self canBeginQuickSymbolsWithState:state] || [self canRecoverIsolatedFWithState:state];
+}
+
+- (BOOL)canStartPhoneticFChordWithFirstKey:(unichar)firstKey nextKey:(unichar)nextKey state:(InputState *)state
+{
+    if ([state isKindOfClass:[InputStateASCII class]] || ![self canBeginFHoldWithState:state] ||
+        firstKey > 127 || nextKey > 127) return NO;
+    return McBopomofo::CanStartStandardFChord(*_bpmfReadingBuffer, static_cast<char>(firstKey), static_cast<char>(nextKey));
+}
+
+- (BOOL)beginFHoldWithState:(InputState *)state stateCallback:(void (^)(InputState *))stateCallback
+{
+    if ([self canRecoverIsolatedFWithState:state]) {
+        // Suspend, do not clear or commit the unfinished reading. Only the first
+        // accepted symbol consumes it; empty release restores this same state.
+        stateCallback([[InputStateQuickSymbols alloc] initWithRecoveringReading:(InputStateInputting *)state]);
+        return YES;
+    }
+    return [self beginQuickSymbolsWithState:state held:YES stateCallback:stateCallback];
+}
+
 - (BOOL)prefersPhoneticFChordWithFirstKey:(unichar)firstKey
                                nextKey:(unichar)nextKey
                                  state:(InputState *)state
@@ -498,7 +529,24 @@ InputMode InputModePlainBopomofo = @"org.aibopomofo.inputmethod.AIBopomofo.Plain
             if (input.isPageDown || input.isTab) { (void)[gCurrentCandidateController showNextPage]; return YES; }
             if (input.isPageUp) { (void)[gCurrentCandidateController showPreviousPage]; return YES; }
         }
-        return [QuickSymbolHandler handleWithInput:input state:(InputStateQuickSymbols *)state stateCallback:stateCallback];
+        InputStateQuickSymbols *symbols = (InputStateQuickSymbols *)state;
+        return [QuickSymbolHandler handleWithInput:input state:symbols stateCallback:^(InputState *next) {
+            if (symbols.recoveringReading != nil && [next isKindOfClass:[InputStateQuickSymbols class]] &&
+                ((InputStateQuickSymbols *)next).recoveringReading == nil) {
+                if (!McBopomofo::ConsumeIsolatedF(*self->_bpmfReadingBuffer)) {
+                    stateCallback(symbols.recoveringReading);
+                    return;
+                }
+                // Preserve the existing normal F handoff for completed Chinese.
+                // The unfinished ㄑ is excluded; pending/cancel never takes this path.
+                InputStateInputting *resolved = (InputStateInputting *)[self buildInputtingState];
+                [self clear];
+                if (resolved.composingBuffer.length > 0) {
+                    stateCallback([[InputStateCommitting alloc] initWithPoppedText:resolved.composingBuffer]);
+                }
+            }
+            stateCallback(next);
+        }];
     }
 
     // MARK: Handle Selecting Feature

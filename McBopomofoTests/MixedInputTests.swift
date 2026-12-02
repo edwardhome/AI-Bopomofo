@@ -54,6 +54,54 @@ struct MixedInputTests {
         func keyHandlerDidRequestReloadLanguageModel(_ keyHandler: KeyHandler) -> Bool { false }
     }
 
+    @Test func isolatedFRecoveryPreservesEmptyHoldThenAllowsThirdGesture() {
+        let session = Session()
+        session.type("f")
+        let original = session.state
+        #expect(session.handler.canRecoverIsolatedF(with: original))
+        #expect(session.handler.beginFHold(with: original, stateCallback: session.transition))
+        #expect((session.state as? InputState.QuickSymbols)?.recoveringReading === original)
+        session.handler.endQuickSymbols(with: session.state, stateCallback: session.transition)
+        #expect(session.state === original)
+        #expect(session.committed.isEmpty)
+        #expect(session.handler.beginFHold(with: session.state, stateCallback: session.transition))
+        session.key("r", code: 15)
+        session.handler.endQuickSymbols(with: session.state, stateCallback: session.transition)
+        #expect(session.committed == "+")
+        #expect(session.handler.beginFHold(with: session.state, stateCallback: session.transition))
+        session.key("m", code: 46)
+        session.handler.endQuickSymbols(with: session.state, stateCallback: session.transition)
+        #expect(session.committed == "+2")
+    }
+
+    @Test func isolatedFRecoveryKeepsChinesePrefixAndCursorUntilActualSymbol() throws {
+        let session = Session()
+        session.type("ji3f")
+        let original = try #require(session.state as? InputState.Inputting)
+        #expect(original.composingBuffer == "我ㄑ")
+        #expect(session.handler.beginFHold(with: original, stateCallback: session.transition))
+        session.handler.endQuickSymbols(with: session.state, stateCallback: session.transition)
+        #expect(session.state === original)
+        #expect((session.state as? InputState.Inputting)?.cursorIndex == original.cursorIndex)
+        #expect(session.committed.isEmpty)
+        #expect(session.handler.beginFHold(with: original, stateCallback: session.transition))
+        session.key("r", code: 15)
+        session.handler.endQuickSymbols(with: session.state, stateCallback: session.transition)
+        #expect(session.committed == "我+")
+    }
+
+    @Test func completedAndOtherIncompleteReadingsAreNeverRecoveredAsF() {
+        for text in ["fu", "fm", "1", "j"] {
+            let session = Session()
+            session.type(text)
+            let original = session.state
+            #expect(!session.handler.canRecoverIsolatedF(with: original))
+            #expect(!session.handler.beginFHold(with: original, stateCallback: session.transition))
+            #expect(session.state === original)
+            #expect(session.committed.isEmpty)
+        }
+    }
+
     @Test func controlNumberPreservesIncompleteReadingAndEmptyShortcut() {
         let session = Session()
         #expect(session.key("\u{0}", code: 19, flags: .control) == false)

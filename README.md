@@ -6,7 +6,11 @@
 
 [下載版本](https://github.com/edwardhome/AI-Bopomofo/releases) · [安裝說明](docs/installation.md) · [F 分層](docs/quick-symbols.md) · [Shift 英文](docs/vim-input.md) · [詞彙匯入](docs/dictionary.md) · [自行編譯](docs/development.md) · [GitHub 命令列指南](docs/github-workflow.md)
 
-## 1.3.1：F 長按修正（待實鍵驗收）
+## 1.4.0-dev.1：F 分層同步與再次長按修復
+
+標準注音的非衝突 F 組合可立即進層；U（ㄧ）、M（ㄩ）、英文及其他注音配置保留等待時間。已留下孤立「ㄑ」時，可重新按住 F；實際使用符號才撤除「ㄑ」，空手放開與取消保留原組字。這是獨立開發套件，尚待實鍵驗收，未合併或發布。
+
+## 1.3.1：F 長按修正（歷史驗收套件）
 
 以 v1.3.0 為基底。F 超過門檻時即收起原字預覽；空手長按放開仍輸入一次 `f`／`ㄑ`，使用符號後即使刪到空也不補 F。保留既有時間設定、Shift＋F 大小寫與 App 規則。2.0.0 詞彙卡開發擱置，原分支保留；這份套件沒有帶入該功能。安裝由使用者操作，尚未合併或發布。[驗證與安裝](docs/releases/1.3.1.md)
 

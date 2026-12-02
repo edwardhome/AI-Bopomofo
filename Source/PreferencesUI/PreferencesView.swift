@@ -913,6 +913,8 @@ private struct FLayerPreferencesView: View {
                     Text(String(format: localized("%d ms"), preferences.fHoldDelayMilliseconds))
                 }.fixedSize()
             }
+            Text(localized("Standard Zhuyin allows immediate non-conflicting F chords. U/M, English, and other layouts keep the hold delay."))
+                .font(.caption)
             Button(localized("Allow Input Monitoring for F Layer")) {
                 if !CGPreflightListenEventAccess() { _ = CGRequestListenEventAccess() }
                 if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {

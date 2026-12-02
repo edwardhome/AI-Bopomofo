@@ -538,3 +538,4 @@
 "Installed terminal examples added. Existing rules and the enable switch were kept." = "Installed terminal examples added. Existing rules and the enable switch were kept.";
 
 "No supported terminal application was found." = "No supported terminal application was found.";
+"Standard Zhuyin allows immediate non-conflicting F chords. U/M, English, and other layouts keep the hold delay." = "Standard Zhuyin allows immediate non-conflicting F chords. U/M, English, and other layouts keep the hold delay.";

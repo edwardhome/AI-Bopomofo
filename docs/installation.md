@@ -1,4 +1,10 @@
-# 1.3.1 驗收與回退安裝
+# 1.4.0-dev.1 開發套件安裝
+
+本次交付目錄為 `/Users/defu/Documents/AI Bopomofo/1.4.0-dev.1/`，提供 `.pkg` 與 `AI-Bopomofo.app`。版本為 1.4.0、建置 1401；`dev.1` 表示尚待實鍵驗收。代理不安裝、不重啟輸入法，不修改私人詞庫或偏好。請先保存工作並自行安裝，之後依驗收說明確認 F＋R、F＋U／M、孤立 ㄑ 重入、Shift＋F 與不同應用程式。
+
+以下保留歷史版本的回退及一般操作說明；本次請使用上方開發套件目錄。
+
+# 1.3.1 驗收與回退安裝（歷史紀錄）
 
 本次套件位於 `/Users/defu/Documents/AI Bopomofo/1.3.1/`，含 `AI-Bopomofo-1.3.1.pkg` 與 App ZIP；尚未建立 GitHub Release。從 2.0.0 開發版回到 1.x 時，使用本次明確允許回退 app 版本的 pkg。此選項只套用到 AI-Bopomofo.app，不包含私人詞庫、偏好或任何系統設定重置腳本。
 

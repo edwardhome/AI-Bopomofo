@@ -536,3 +536,4 @@
 "Installed terminal examples added. Existing rules and the enable switch were kept." = "已加入可用的終端機範例；原有規則與啟用開關保持不變。";
 
 "No supported terminal application was found." = "找不到支援的終端機應用程式。";
+"Standard Zhuyin allows immediate non-conflicting F chords. U/M, English, and other layouts keep the hold delay." = "標準注音可立即使用不衝突的 F 組合；U（ㄧ）／M（ㄩ）、英文及其他鍵盤配置仍保留長按延遲。";

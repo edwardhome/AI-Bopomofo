@@ -4,6 +4,57 @@ import Testing
 
 @Suite("Independent F symbol layer")
 struct QuickSymbolTests {
+    @Test func acceptedChineseChordUsesRealLayerEditingAndCancelsLateTimeout() {
+        var gesture = FHoldGesture()
+        var ownership = SymbolKeyOwnership()
+        let snapshot = QuickSymbolLayer.configuredEntries(overrides: ["15": "λ²"])
+        _ = gesture.handle(.press(eligible: true, repeating: false))
+        #expect(gesture.handle(.phoneticChord) == [.beginLayer])
+        #expect(ownership.keyDown(15, repeating: false, layerActive: true, shortcut: false, mapped: true) == false)
+        guard case .updated(let buffer) = QuickSymbolLayer.edit(keyCode: 15, composition: ASCIIComposition(), entries: snapshot) else {
+            Issue.record("First chord did not produce its mapped symbol"); return
+        }
+        #expect(buffer.raw == "λ²")
+        _ = gesture.handle(.layerCommand)
+        #expect(gesture.handle(.elapsed(1)).isEmpty)
+        #expect(!gesture.handle(.observedRelease).contains(.replayTap))
+        #expect(gesture.handle(.release) == [.consume])
+        #expect(ownership.keyDown(15, repeating: true, layerActive: false, shortcut: false) == true)
+    }
+
+    @Test func lateTimerBeforeEarlyChordDoesNotRestartOrReplay() {
+        var gesture = FHoldGesture()
+        _ = gesture.handle(.press(eligible: true, repeating: false))
+        _ = gesture.handle(.elapsed(0.151))
+        #expect(gesture.handle(.phoneticChord).isEmpty)
+        _ = gesture.handle(.layerCommand)
+        #expect(gesture.handle(.otherKeyAtElapsed(0.050)).isEmpty)
+        #expect(gesture.handle(.release) == [.invalidate, .endLayer, .consume])
+    }
+
+    @Test func ordinaryTypingAndCancellationCannotReactivateAnEarlyChord() {
+        for event in [FHoldGesture.Event.otherKey, .cancel] {
+            var gesture = FHoldGesture()
+            _ = gesture.handle(.press(eligible: true, repeating: false))
+            _ = gesture.handle(event)
+            #expect(gesture.handle(.phoneticChord).isEmpty)
+            #expect(gesture.handle(.elapsed(1)).isEmpty)
+        }
+    }
+
+    @Test func usedEarlyChordDeletedToEmptyDoesNotRestoreF() {
+        var gesture = FHoldGesture()
+        _ = gesture.handle(.press(eligible: true, repeating: false))
+        _ = gesture.handle(.phoneticChord)
+        guard case .updated(let inserted) = QuickSymbolLayer.edit(keyCode: 46, composition: ASCIIComposition()),
+              case .updated(let empty) = QuickSymbolLayer.edit(keyCode: 51, composition: inserted) else {
+            Issue.record("Layer edit did not round trip"); return
+        }
+        _ = gesture.handle(.layerCommand)
+        #expect(empty.raw.isEmpty)
+        #expect(!gesture.handle(.release).contains(.replayTap))
+    }
+
     @Test func customMappingValidationEditingAndOwnership() throws {
         let configured = QuickSymbolLayer.configuredEntries(overrides: ["15": "λ²", "17": "±", "32": "", "3": "bad", "51": "bad", "53": "\n"])
         #expect(QuickSymbolLayer.output(for: 15, entries: configured) == "λ²")

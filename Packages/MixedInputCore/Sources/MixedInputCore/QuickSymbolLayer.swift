@@ -112,6 +112,8 @@ public struct FHoldGesture {
         case release
         case observedRelease
         case otherKey
+        /// Adapter has verified a mapped, unmodified standard Chinese chord.
+        case phoneticChord
         case layerCommand
         case otherKeyAtElapsed(Double)
         case unmappedText
@@ -173,6 +175,10 @@ public struct FHoldGesture {
             // 門檻內任何下一鍵都屬正常打字；只能由 elapsed 判斷長按。
             phase = .idle
             return [.invalidate, .replayTap]
+        case .phoneticChord:
+            guard phase == .pending else { return [] }
+            phase = .held
+            return [.beginLayer]
         case .elapsed(let seconds):
             guard phase == .pending, seconds > delay else { return [] }
             return handle(.timeout)

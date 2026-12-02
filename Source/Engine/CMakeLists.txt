@@ -67,6 +67,7 @@ if (ENABLE_TEST)
 
         # Test target declarations.
         add_executable(McBopomofoLMLibTest
+                FHoldReadingTest.cpp
                 AssociatedPhrasesV2Test.cpp
                 ByteBlockBackedDictionaryTest.cpp
                 McBopomofoLMTest.cpp
@@ -78,7 +79,7 @@ if (ENABLE_TEST)
                 UserOverrideModelTest.cpp
                 UserPhrasesLMTest.cpp
                 VariantAnnotatorTest.cpp)
-        target_link_libraries(McBopomofoLMLibTest GTest::gtest_main McBopomofoLMLib gramambular2_lib)
+        target_link_libraries(McBopomofoLMLibTest GTest::gtest_main McBopomofoLMLib gramambular2_lib MandarinLib)
         include(GoogleTest)
         gtest_discover_tests(McBopomofoLMLibTest)
 

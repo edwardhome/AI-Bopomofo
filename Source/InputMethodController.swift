@@ -135,6 +135,9 @@ class McBopomofoInputMethodController: IMKInputController {
     // 與首字母長按共用已測試的接收者／代次容器，避免晚到回呼跨輸入位置。
     private var fHoldContext = InitialLetterHoldContext<AnyObject>()
     private var pendingFEvent: NSEvent?
+    private var fHoldEntries: [QuickSymbolLayer.Entry] = []
+    private var fHoldReusesReading = false
+    private var fHoldOriginal: InputState?
     private var fHoldStartedAt: TimeInterval?
     private var symbolKeysDown = SymbolKeyOwnership()
     private var initialLetterHold = InitialLetterHoldGesture()
@@ -729,7 +732,7 @@ class McBopomofoInputMethodController: IMKInputController {
                 } else if let key = literal.utf16.first {
                     preview = keyHandler.fHoldPreview(key: key) ?? literal
                 } else { preview = literal }
-                handle(state: InputState.PendingF(original: state, preview: preview), client: client)
+                handle(state: InputState.PendingF(original: state, preview: fHoldReusesReading ? "" : preview), client: client)
                 guard let receiver = client as? IMKTextInput else {
                     _ = applyFHold(.release, client: client); continue
                 }
@@ -764,6 +767,9 @@ class McBopomofoInputMethodController: IMKInputController {
             case .replayTap:
                 if let pending = pendingFEvent {
                     pendingFEvent = nil
+                    // The original isolated ㄑ is already in the engine. An unused
+                    // second press restores that checkpoint without inserting F again.
+                    if fHoldReusesReading { continue }
                     if directEnglish {
                         handle(state: .Committing(poppedText: pending.characters ?? "f"), client: client)
                         handle(state: .Empty(), client: client)
@@ -775,10 +781,11 @@ class McBopomofoInputMethodController: IMKInputController {
                 // 撤回的只有本次 marked preview，不刪除使用者已提交的文字。
                 // 保留放開監聽，直到真正放開 F 才退出分層。
                 restorePendingF(client: client)
-                let began = keyHandler.beginQuickSymbols(with: state, held: true) {
-                    self.handle(state: $0, client: client)
+                let began = keyHandler.beginFHold(with: state) {
+                    let next = ($0 as? InputState.QuickSymbols)?.replacingEntries(self.fHoldEntries) ?? $0
+                    self.handle(state: next, client: client)
                 }
-                if !began, let pending = pendingFEvent {
+                if !began, !fHoldReusesReading, let pending = pendingFEvent {
                     if directEnglish {
                         handle(state: .Committing(poppedText: pending.characters ?? "f"), client: client)
                         handle(state: .Empty(), client: client)
@@ -796,7 +803,7 @@ class McBopomofoInputMethodController: IMKInputController {
             case .consume: break
             }
         }
-        if fHoldGesture.phase == .idle { pendingFEvent = nil }
+        if fHoldGesture.phase == .idle { pendingFEvent = nil; fHoldEntries = []; fHoldReusesReading = false; fHoldOriginal = nil }
         // F 的放開可能先由被動監聽器送達；套用最近觀察到的 Shift 狀態，
         // 原組字若來自 Shift 英文，避免包裝狀態留下過期模式。
         releaseShiftCompositionIfNeeded(client: client)
@@ -905,15 +912,33 @@ class McBopomofoInputMethodController: IMKInputController {
             let eligible = Preferences.fHoldSymbolsEnabled
                 && CGPreflightListenEventAccess() && !IsSecureEventInputEnabled()
                 && event.modifierFlags.intersection(forbidden).isEmpty
-                && keyHandler.canBeginQuickSymbols(with: state)
+                && keyHandler.canBeginFHold(with: state)
             if fHoldGesture.phase == .idle && eligible && !event.isARepeat {
                 fHoldGesture = FHoldGesture(delayMilliseconds: Preferences.fHoldDelayMilliseconds)
                 pendingFEvent = event
+                fHoldEntries = Preferences.fSymbolEntries
+                fHoldReusesReading = keyHandler.canRecoverIsolatedF(with: state)
+                fHoldOriginal = state
             }
             if applyFHold(.press(eligible: eligible, repeating: event.isARepeat), client: client) { return true }
         } else if event.type == .keyDown {
+            let original = fHoldOriginal ?? state
+            let forbidden: NSEvent.ModifierFlags = [.shift, .command, .control, .option, .capsLock, .function]
+            let earlyChord = !directEnglish && !IsSecureEventInputEnabled()
+                && !event.isARepeat && event.modifierFlags.intersection(forbidden).isEmpty
+                && event.keyCode != UInt16(kVK_ANSI_U) && event.keyCode != UInt16(kVK_ANSI_M)
+                && fReleaseMonitor.isEnabled && CGPreflightListenEventAccess()
+                && CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(kVK_ANSI_F))
+                && QuickSymbolLayer.output(for: event.keyCode, entries: fHoldEntries) != nil
+                && pendingFEvent?.characters?.utf16.first.map { first in
+                    event.characters?.utf16.first.map { next in
+                        keyHandler.canStartPhoneticFChord(firstKey: first, nextKey: next, state: original)
+                    } ?? false
+                } == true
             // 回呼先到、實鍵較早時仍以原事件時間保護快速打字。
-            if let started = fHoldStartedAt {
+            if earlyChord {
+                _ = applyFHold(.phoneticChord, client: client)
+            } else if let started = fHoldStartedAt {
                 _ = applyFHold(.otherKeyAtElapsed(event.timestamp - started), client: client)
             } else { _ = applyFHold(.otherKey, client: client) }
             // 未映射的可列印文字回到普通輸入；不吞掉使用者的下一個字母。
@@ -1185,8 +1210,9 @@ extension McBopomofoInputMethodController {
                 gCurrentCandidateController?.visible = false
                 hideTooltip()
                 // A held layer maps physical keys without presenting a selection UI.
-                (client as? IMKTextInput)?.setMarkedText(InputState.fHoldMarkedText(original: newState.markedComposition),
-                    selectionRange: NSRange(location: Int(newState.markedComposition?.cursorIndex ?? 0), length: 0),
+                let marked: InputState.Inputting? = newState.recoveringReading ?? newState.markedComposition
+                (client as? IMKTextInput)?.setMarkedText(InputState.fHoldMarkedText(original: marked),
+                    selectionRange: NSRange(location: Int(marked?.cursorIndex ?? 0), length: 0),
                     replacementRange: NSRange(location: NSNotFound, length: NSNotFound))
             } else {
                 handleStateWithSimpleCandidateWindow(state: newState, previous: previous, client: client)
