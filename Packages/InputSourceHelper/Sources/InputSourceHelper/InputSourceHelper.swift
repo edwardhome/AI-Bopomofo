@@ -32,7 +32,7 @@ public class InputSourceHelper: NSObject {
     }
 
     public static func allInstalledInputSources() -> [TISInputSource] {
-        TISCreateInputSourceList(nil, true).takeRetainedValue() as! [TISInputSource]
+        TISCreateInputSourceList(nil, true)?.takeRetainedValue() as? [TISInputSource] ?? []
     }
 
     @objc(inputSourceForProperty:stringValue:)
@@ -127,6 +127,28 @@ public class InputSourceHelper: NSObject {
     public static func disable(inputSource: TISInputSource) -> Bool {
         let status = TISDisableInputSource(inputSource)
         return status == noErr
+    }
+
+    /// 只在程序啟動、建立 IMKServer 之前使用。不得放到按鍵或組字回呼中。
+    /// 重建缺少的來源登錄，不啟用、停用或切換任何來源。
+    public static func ensureRegistered(bundle: Bundle) -> InputSourceRegistration.Outcome {
+        guard let contract = InputSourceRegistration(bundleIdentifier: bundle.bundleIdentifier,
+                                                     info: bundle.infoDictionary ?? [:]) else {
+            return .invalidConfiguration
+        }
+        return contract.ensure(snapshot: {
+            allInstalledInputSources().map { source in
+                func string(_ key: CFString) -> String? {
+                    guard let ptr = TISGetInputSourceProperty(source, key) else { return nil }
+                    let value = Unmanaged<CFTypeRef>.fromOpaque(ptr).takeUnretainedValue()
+                    guard CFGetTypeID(value) == CFStringGetTypeID() else { return nil }
+                    return value as? String
+                }
+                return InputSourceRegistration.Source(sourceID: string(kTISPropertyInputSourceID),
+                    bundleID: string(kTISPropertyBundleID), modeID: string(kTISPropertyInputModeID),
+                    type: string(kTISPropertyInputSourceType))
+            }
+        }, register: { registerInputSource(at: bundle.bundleURL) })
     }
 
     @objc(registerInputSource:)

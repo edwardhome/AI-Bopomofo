@@ -24,6 +24,11 @@ for locale in ("Base", "en", "zh-Hant"):
 assert set(info["ComponentInputModeDict"]["tsInputModeListKey"]) == {
     identifier + ".Bopomofo", identifier + ".PlainBopomofo"
 }
+if int(info["CFBundleVersion"]) >= 1402:
+    modes = info["ComponentInputModeDict"]["tsInputModeListKey"]
+    # 保留既有 macOS 產生的來源 ID；模式 ID 仍為引擎的原本 ID。
+    for suffix in ("Bopomofo", "PlainBopomofo"):
+        assert modes[identifier + "." + suffix]["TISInputSourceID"] == identifier + ".AIBopomofo." + suffix
 assert "UpdateInfoEndpoint" not in info
 assert (app / "Contents/MacOS" / info["CFBundleExecutable"]).is_file()
 for name in ("data.txt", "data-plain-bpmf.txt", "associated-phrases-v2.txt"):

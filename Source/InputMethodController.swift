@@ -403,6 +403,9 @@ class McBopomofoInputMethodController: IMKInputController {
             _ = CGRequestListenEventAccess()
         }
 
+        // activateServer 也必須能獨立準備傳統注音資料；不能只等 setValue 通知。
+        // 載入函式有已載入檢查，不呼叫 FM，也不在每次按鍵重新讀檔。
+        LanguageModelManager.loadDataModel(keyHandler.inputMode)
         keyHandler.clear()
         keyHandler.syncWithPreferences()
         applyAppInputRuleIfSafe()

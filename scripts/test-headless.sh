@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 cmake -DENABLE_TEST=ON -S Source -B build/engine
 cmake --build build/engine -j 4
 ctest --test-dir build/engine --output-on-failure
+swift test --package-path Packages/InputSourceHelper
 swift test --package-path Packages/MixedInputCore
 swift test --package-path Packages/CandidateRanking
 swift test --package-path Packages/LexiconLearning

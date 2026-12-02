@@ -58,3 +58,9 @@ if let source = InputSourceHelper.inputSource(for: kTISPropertyInputSourceID, st
 
 This package is released under the MIT license. See the header comments in the
 source files for the full text.
+
+## 啟動登錄檢查（1.4.0-dev.2）
+
+`ensureRegistered(bundle:)` 在建立 IMKServer 之前核對父輸入法、各模式、來源 ID、模式 ID 及來源型別。只有缺漏時呼叫一次 `TISRegisterInputSource`，並重新列舉確認；不啟用、停用或切換來源。無法完整確認時，呼叫端不應建立輸入連線。
+
+`InputSourceRegistration` 是純資料判斷與有界修復流程；單元測試以假目錄與回呼注入失敗，不碰目前使用者的 TIS 登錄。這些測試不能證明宿主 App 的連線已恢復。模式 ID 與來源 ID 是不同屬性；不得把原本系統產生的重複名稱片段逕自視為壞資料或刪除。

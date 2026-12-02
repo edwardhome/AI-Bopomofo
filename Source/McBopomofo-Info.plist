@@ -21,13 +21,15 @@
 	<key>CFBundleSignature</key>
 	<string>BPMF</string>
 	<key>CFBundleVersion</key>
-	<string>1401</string>
+	<string>1402</string>
 	<key>ComponentInputModeDict</key>
 	<dict>
 		<key>tsInputModeListKey</key>
 		<dict>
 			<key>org.aibopomofo.inputmethod.AIBopomofo.Bopomofo</key>
 			<dict>
+				<key>TISInputSourceID</key>
+				<string>org.aibopomofo.inputmethod.AIBopomofo.AIBopomofo.Bopomofo</string>
 				<key>TISDoubleSpaceSubstitution</key>
 				<string>。</string>
 				<key>TISIntendedLanguage</key>
@@ -56,6 +58,8 @@
 			</dict>
 			<key>org.aibopomofo.inputmethod.AIBopomofo.PlainBopomofo</key>
 			<dict>
+				<key>TISInputSourceID</key>
+				<string>org.aibopomofo.inputmethod.AIBopomofo.AIBopomofo.PlainBopomofo</string>
 				<key>TISDoubleSpaceSubstitution</key>
 				<string>。</string>
 				<key>TISIntendedLanguage</key>

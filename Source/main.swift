@@ -79,6 +79,17 @@ if CommandLine.arguments.count > 1 {
     }
 }
 
+// pkg 替換 app 不代表登入工作階段已重建輸入來源快取。
+// 在建立 IMKServer／任何輸入連線之前修復一次；絕不自動切換使用者的來源。
+let sourceRegistration = InputSourceHelper.ensureRegistered(bundle: .main)
+NSLog("Input source registration: %@", sourceRegistration.rawValue)
+guard sourceRegistration.isReady else {
+    // 已知缺少來源型別時不能繼續建立連線，否則宿主 AppKit 可能比較到 NULL。
+    // 不重試、不切來源、不啟動第二個程序；保留使用者的系統輸入法。
+    NSLog("Input source registration incomplete. Keep a working system input source and log out/in before using this update.")
+    exit(EXIT_FAILURE)
+}
+
 guard let mainNibName = Bundle.main.infoDictionary?["NSMainNibFile"] as? String else {
     NSLog("Fatal error: NSMainNibFile key not defined in Info.plist.");
     exit(-1)
