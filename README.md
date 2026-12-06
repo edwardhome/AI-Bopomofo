@@ -2,17 +2,19 @@
 
 以 [小麥注音 McBopomofo](https://github.com/openvanilla/McBopomofo) 為基礎的 macOS 繁體中文輸入法，由 [edwardhome](https://github.com/edwardhome) 維護。保留傳統注音、選字與詞庫，加入英文組字、F 數字／符號層及本機文字協助。這是獨立衍生專案，並非小麥注音官方版本。
 
-**主線固定為 `main`；目前正式版為 [1.3.0](https://github.com/edwardhome/AI-Bopomofo/releases/tag/v1.3.0)。** 新增依應用程式切換英文／注音的規則，預設關閉、可自行設定；保留 Ctrl＋數字加詞、F 分層及統一 SQLite 詞庫管理。[更新內容與驗證](docs/releases/1.3.0.md)
+**主線固定為 `main`；目前正式版為 [1.4.1](https://github.com/edwardhome/AI-Bopomofo/releases/tag/v1.4.1)。** 修正 Finder 自動英文模式的反覆提示，整合 F 分層與輸入來源登錄防護；保留 Ctrl＋數字加詞及統一 SQLite 詞庫管理。[更新內容與驗證](docs/releases/1.4.1.md)
 
 [下載版本](https://github.com/edwardhome/AI-Bopomofo/releases) · [安裝說明](docs/installation.md) · [F 分層](docs/quick-symbols.md) · [Shift 英文](docs/vim-input.md) · [詞彙匯入](docs/dictionary.md) · [自行編譯](docs/development.md) · [GitHub 命令列指南](docs/github-workflow.md)
 
-## 1.4.0-dev.1：F 分層同步與再次長按修復
+## 1.4.1：安靜的 App 切換與 F 分層修正
 
-標準注音的非衝突 F 組合可立即進層；U（ㄧ）、M（ㄩ）、英文及其他注音配置保留等待時間。已留下孤立「ㄑ」時，可重新按住 F；實際使用符號才撤除「ㄑ」，空手放開與取消保留原組字。這是獨立開發套件，尚待實鍵驗收，未合併或發布。
+App 規則自動切換不再顯示黃色「英文／注音」提示，Finder 切換資料夾保持安靜；手動雙擊 Shift／選單切換保留短暫提示。加入啟動登錄檢查與注音資料初始化防護，更新後請保存工作並登出再登入。
+
+標準注音的非衝突 F 組合可立即進層；U（ㄧ）、M（ㄩ）、英文及其他注音配置保留等待時間。已留下孤立「ㄑ」時，可重新按住 F；實際使用符號才撤除「ㄑ」，空手放開與取消保留原組字。使用者已確認開發版組字、F 分層、Finder 提示修正及雙擊 Shift；不代表所有 App 相容性均已驗證。
 
 ## 1.3.1：F 長按修正（歷史驗收套件）
 
-以 v1.3.0 為基底。F 超過門檻時即收起原字預覽；空手長按放開仍輸入一次 `f`／`ㄑ`，使用符號後即使刪到空也不補 F。保留既有時間設定、Shift＋F 大小寫與 App 規則。2.0.0 詞彙卡開發擱置，原分支保留；這份套件沒有帶入該功能。安裝由使用者操作，尚未合併或發布。[驗證與安裝](docs/releases/1.3.1.md)
+以 v1.3.0 為基底。F 超過門檻時即收起原字預覽；空手長按放開仍輸入一次 `f`／`ㄑ`，使用符號後即使刪到空也不補 F。保留既有時間設定、Shift＋F 大小寫與 App 規則。2.0.0 詞彙卡開發擱置，原分支保留；這份套件沒有帶入該功能。修正已整合至 1.4.1，安裝由使用者操作。[歷史驗證與安裝](docs/releases/1.3.1.md)
 
 ## 1.3.0：應用程式輸入模式規則
 

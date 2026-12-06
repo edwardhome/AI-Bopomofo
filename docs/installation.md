@@ -1,33 +1,15 @@
-# 1.4.0-dev.2 安裝後登錄修正
-
-安裝檔放在 `/Users/defu/Documents/AI Bopomofo/1.4.0-dev.2/`。本版保留原產品與輸入模式識別，增加啟動登錄檢查；不會自動切換輸入來源。**安裝後請保存工作並登出登入，再從系統選單選用 AI注音。** 舊宿主連線不保證能由程序重新登錄即時修復。
-
-先驗收一般注音，再測 Brave／ChatGPT 與 F 功能。若仍不能組字或閃退，保留內建注音，不反覆重現。詳細證據、限制與步驟見 [1.4.0-dev.2 驗收紀錄](releases/1.4.0-dev.2.md)。下方舊版文件為歷史交付資訊。
-
-# 1.4.0-dev.1 開發套件安裝
-
-本次交付目錄為 `/Users/defu/Documents/AI Bopomofo/1.4.0-dev.1/`，提供 `.pkg` 與 `AI-Bopomofo.app`。版本為 1.4.0、建置 1401；`dev.1` 表示尚待實鍵驗收。代理不安裝、不重啟輸入法，不修改私人詞庫或偏好。請先保存工作並自行安裝，之後依驗收說明確認 F＋R、F＋U／M、孤立 ㄑ 重入、Shift＋F 與不同應用程式。
-
-以下保留歷史版本的回退及一般操作說明；本次請使用上方開發套件目錄。
-
-# 1.3.1 驗收與回退安裝（歷史紀錄）
-
-本次套件位於 `/Users/defu/Documents/AI Bopomofo/1.3.1/`，含 `AI-Bopomofo-1.3.1.pkg` 與 App ZIP；尚未建立 GitHub Release。從 2.0.0 開發版回到 1.x 時，使用本次明確允許回退 app 版本的 pkg。此選項只套用到 AI-Bopomofo.app，不包含私人詞庫、偏好或任何系統設定重置腳本。
-
-安裝前請依下列一般步驟保留 app／詞庫備份、切到 ABC。已安裝程序不會由開發代理停止；安裝後請自行保存工作並登出登入，以確保使用新檔。2.0.0 卡片資料不在本次套件轉換範圍；需要保留卡片編輯內容時，先在原版匯出備份。安裝後依 [1.3.1 驗收清單](releases/1.3.1.md) 測試。
-
-以下保留 1.3.0 的正式下載位置與一般操作；本次請使用上方的 1.3.1 本機套件。
-
-# 1.3.0 安裝
+# 1.4.1 安裝
 
 適用於 Apple Silicon 與 Intel Mac；基本功能部署目標為 macOS 13 以上，舊系統相容性尚待實測。Apple 模型功能另外需要 macOS 26 以上及可用的 Apple Intelligence。建議朋友先保留原有輸入法作為備用。
 
+本版整合來源登錄防護與 Finder 靜默切換。若仍無法組字或宿主閃退，先使用內建注音，保留紀錄再回報；不要反覆觸發。登錄防護不能保證即時修復其他 App 已持有的舊連線。
+
 ## 下載與核對
 
-從 [1.3.0 Release](https://github.com/edwardhome/AI-Bopomofo/releases/tag/v1.3.0) 下載：
+從 [1.4.1 Release](https://github.com/edwardhome/AI-Bopomofo/releases/tag/v1.4.1) 下載：
 
-- `AI-Bopomofo-1.3.0.pkg`：一般安裝，固定安裝到 `/Library/Input Methods/AI-Bopomofo.app`。
-- `AI-Bopomofo-1.3.0.zip`：app 備用封裝，僅在選擇使用者層安裝時使用。
+- `AI-Bopomofo-1.4.1.pkg`：一般安裝，固定安裝到 `/Library/Input Methods/AI-Bopomofo.app`。
+- `AI-Bopomofo-1.4.1.zip`：app 備用封裝，僅在選擇使用者層安裝時使用。
 - `checksums.txt`：下載檔案 SHA-256 校驗。
 - `SOURCE-COMMIT.txt`：本次套件對應的原始碼提交。
 
@@ -38,7 +20,7 @@
 ## 一般安裝
 
 1. 若已有 AI注音，先切換其他輸入法，備份現有 app、偏好與使用者詞庫；不要同時保留系統層與使用者層兩份 AI-Bopomofo.app。
-2. 開啟 pkg，依 macOS 提示核准安裝到原系統位置。首次安裝後，先保存工作並登出再登入。
+2. 開啟 pkg，依 macOS 提示核准安裝到原系統位置。首次安裝或更新後，先保存工作並登出再登入，避免沿用舊輸入法程序及宿主連線。
 3. 在「系統設定 → 鍵盤 → 文字輸入 → 編輯 → 加入輸入方式」加入「AI注音輸入法」，並從選單列選取。
 4. 在「偏好設定 → F 分層」開啟「長按 F 輸入數字／符號」。再到「隱私權與安全性 → 輸入監控」加入並允許 `/Library/Input Methods/AI-Bopomofo.app`，依系統提示結束並重新打開。
 5. **重啟後先切到 US／ABC 等既有輸入來源，再切回 AI注音。** 只看到來源名稱被選取，不保證重啟後的連線已恢復；若仍無法組字，保存工作後登出再登入。
