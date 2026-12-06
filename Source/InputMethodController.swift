@@ -114,7 +114,9 @@ class McBopomofoInputMethodController: IMKInputController {
             // 不使用 toggleDirectEnglish：自動規則不得提交組字或接受預測。
             textAssistant.cancel()
             directEnglish = english
-            showInputModeIndicator(client: currentClient)
+            // 自動規則及新連線沿用模式時保持安靜，避免 Finder 切換資料夾反覆顯示提示。
+            // 手動雙 Shift／選單切換仍由 toggleDirectEnglish 顯示游標提示。
+            hideInputModeIndicator()
         }
     }
 
