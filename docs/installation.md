@@ -1,15 +1,15 @@
-# 1.4.1 安裝
+# 1.4.2 安裝
 
 適用於 Apple Silicon 與 Intel Mac；基本功能部署目標為 macOS 13 以上，舊系統相容性尚待實測。Apple 模型功能另外需要 macOS 26 以上及可用的 Apple Intelligence。建議朋友先保留原有輸入法作為備用。
 
-本版整合來源登錄防護與 Finder 靜默切換。若仍無法組字或宿主閃退，先使用內建注音，保留紀錄再回報；不要反覆觸發。登錄防護不能保證即時修復其他 App 已持有的舊連線。
+本版加入 Excel 儲存格 F 分層修正，保留來源登錄防護與 Finder 靜默切換。若仍無法組字或宿主閃退，先使用內建注音，保留紀錄再回報；不要反覆觸發。登錄防護不能保證即時修復其他 App 已持有的舊連線。
 
 ## 下載與核對
 
-從 [1.4.1 Release](https://github.com/edwardhome/AI-Bopomofo/releases/tag/v1.4.1) 下載：
+從 [1.4.2 Release](https://github.com/edwardhome/AI-Bopomofo/releases/tag/v1.4.2) 下載：
 
-- `AI-Bopomofo-1.4.1.pkg`：一般安裝，固定安裝到 `/Library/Input Methods/AI-Bopomofo.app`。
-- `AI-Bopomofo-1.4.1.zip`：app 備用封裝，僅在選擇使用者層安裝時使用。
+- `AI-Bopomofo-1.4.2.pkg`：一般安裝，固定安裝到 `/Library/Input Methods/AI-Bopomofo.app`。
+- `AI-Bopomofo-1.4.2.zip`：app 備用封裝，僅在選擇使用者層安裝時使用。
 - `checksums.txt`：下載檔案 SHA-256 校驗。
 - `SOURCE-COMMIT.txt`：本次套件對應的原始碼提交。
 

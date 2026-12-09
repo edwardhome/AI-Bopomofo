@@ -2,9 +2,13 @@
 
 以 [小麥注音 McBopomofo](https://github.com/openvanilla/McBopomofo) 為基礎的 macOS 繁體中文輸入法，由 [edwardhome](https://github.com/edwardhome) 維護。保留傳統注音、選字與詞庫，加入英文組字、F 數字／符號層及本機文字協助。這是獨立衍生專案，並非小麥注音官方版本。
 
-**主線固定為 `main`；目前正式版為 [1.4.1](https://github.com/edwardhome/AI-Bopomofo/releases/tag/v1.4.1)。** 修正 Finder 自動英文模式的反覆提示，整合 F 分層與輸入來源登錄防護；保留 Ctrl＋數字加詞及統一 SQLite 詞庫管理。[更新內容與驗證](docs/releases/1.4.1.md)
+**主線固定為 `main`；目前正式版為 [1.4.2](https://github.com/edwardhome/AI-Bopomofo/releases/tag/v1.4.2)。** 修正 Excel 儲存格內 F 分層只出現等待點、無法繼續輸入的問題，已經使用者實機確認恢復。[更新內容與驗證](docs/releases/1.4.2.md)
 
 [下載版本](https://github.com/edwardhome/AI-Bopomofo/releases) · [安裝說明](docs/installation.md) · [F 分層](docs/quick-symbols.md) · [Shift 英文](docs/vim-input.md) · [詞彙匯入](docs/dictionary.md) · [自行編譯](docs/development.md) · [GitHub 命令列指南](docs/github-workflow.md)
+
+## 1.4.2：Excel 儲存格 F 分層修正
+
+進入 F 分層時，原字預覽直接替換成分層等待標記，不再先送出中間的空組字，避免儲存格編輯被提早結束。保留 F 短按、長按空手放開恢復原字、已有中文組字與 Shift＋F 行為。使用者已確認原回報的 Excel 問題恢復；其他 Excel 版本與公式列情境仍需各自驗證。
 
 ## 1.4.1：安靜的 App 切換與 F 分層修正
 
