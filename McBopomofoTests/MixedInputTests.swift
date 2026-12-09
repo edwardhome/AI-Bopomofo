@@ -398,6 +398,54 @@ struct MixedInputTests {
         #expect(s.committed == "hel")
     }
 
+    @Test func heldFFromEmptyDoesNotEndClientCompositionBeforeFirstSymbol() throws {
+        for original in [InputState.Empty(), InputState.EmptyIgnoringPreviousState()] as [InputState] {
+            let session = Session()
+            session.state = original
+            var emitted: [InputState] = []
+            #expect(session.handler.beginFHold(with: original) { next in
+                emitted.append(next)
+                session.transition(next)
+            })
+            // 宿主在收到 Empty 時可能退出儲存格編輯；開始分層只能送一個非空等待標記。
+            #expect(emitted.count == 1)
+            let symbols = try #require(emitted.first as? InputState.QuickSymbols)
+            #expect(symbols.held)
+            #expect(InputState.fHoldMarkedText(original: symbols.markedComposition).string == "·")
+            #expect(session.key("r", code: 15))
+            #expect((session.state as? InputState.QuickSymbols)?.editingComposition?.raw == "+")
+            session.handler.endQuickSymbols(with: session.state, stateCallback: session.transition)
+            #expect(session.committed == "+")
+        }
+    }
+
+    @Test func heldFFromEmptyRejectsStaleStateWithUnfinishedReading() {
+        let layout = Preferences.keyboardLayout
+        defer { Preferences.keyboardLayout = layout }
+        Preferences.keyboardLayout = .standard
+        let session = Session()
+        session.key("f", code: 3)
+        var emitted = 0
+        #expect(!session.handler.beginFHold(with: InputState.Empty()) { _ in emitted += 1 })
+        #expect(emitted == 0)
+        #expect((session.state as? InputState.Inputting)?.composingBuffer == "ㄑ")
+    }
+
+    @Test func heldFStillCommitsExistingChineseExactlyOnce() throws {
+        let layout = Preferences.keyboardLayout
+        defer { Preferences.keyboardLayout = layout }
+        Preferences.keyboardLayout = .standard
+        let session = Session()
+        session.type("ji3")
+        let original = try #require(session.state as? InputState.Inputting)
+        #expect(original.composingBuffer == "我")
+        #expect(session.handler.beginFHold(with: original, stateCallback: session.transition))
+        #expect(session.committed == "我")
+        #expect(session.key("r", code: 15))
+        session.handler.endQuickSymbols(with: session.state, stateCallback: session.transition)
+        #expect(session.committed == "我+")
+    }
+
     @Test func waitingMarkNeverBecomesCommittedComposition() {
         let empty = InputState.Empty()
         let pending = InputState.PendingF(original: empty)

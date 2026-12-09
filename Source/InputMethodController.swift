@@ -785,10 +785,17 @@ class McBopomofoInputMethodController: IMKInputController {
             case .beginLayer:
                 // 撤回的只有本次 marked preview，不刪除使用者已提交的文字。
                 // 保留放開監聽，直到真正放開 F 才退出分層。
-                restorePendingF(client: client)
+                // 直接以原狀態進入分層，不先把預覽清成空字串。
+                // Excel 儲存格可能把空 marked text 視為結束編輯，導致後續映射鍵不再送來。
+                // 由下一個引擎狀態一次替換預覽；有既有中文時仍保留原本提交流程。
+                if let pending = state as? InputState.PendingF { state = pending.original }
                 let began = keyHandler.beginFHold(with: state) {
                     let next = ($0 as? InputState.QuickSymbols)?.replacingEntries(self.fHoldEntries) ?? $0
                     self.handle(state: next, client: client)
+                }
+                if !began {
+                    // 防禦性失敗路徑：沒有下一個分層狀態時，還原畫面後再走原本短按回退。
+                    handle(state: state, client: client)
                 }
                 if !began, !fHoldReusesReading, let pending = pendingFEvent {
                     if directEnglish {

@@ -387,6 +387,15 @@ InputMode InputModePlainBopomofo = @"org.aibopomofo.inputmethod.AIBopomofo.Plain
 
 - (BOOL)beginFHoldWithState:(InputState *)state stateCallback:(void (^)(InputState *))stateCallback
 {
+    if ([state isKindOfClass:[InputStateEmpty class]] ||
+        [state isKindOfClass:[InputStateEmptyIgnoringPreviousState class]]) {
+        // 空組字的 F 預覽直接換成分層等待標記，不能先送 Empty 結束宿主編輯。
+        // 仍沿用原先的讀音安全檢查，避免過期的 Empty 狀態清掉引擎內讀音。
+        if (![self canBeginQuickSymbolsWithState:state]) { return NO; }
+        [self clear];
+        stateCallback([[InputStateQuickSymbols alloc] initWithHeld:YES]);
+        return YES;
+    }
     if ([self canRecoverIsolatedFWithState:state]) {
         // Suspend, do not clear or commit the unfinished reading. Only the first
         // accepted symbol consumes it; empty release restores this same state.
