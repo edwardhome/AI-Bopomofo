@@ -4,6 +4,8 @@
 
 **主線固定為 `main`；目前正式版為 [1.4.2](https://github.com/edwardhome/AI-Bopomofo/releases/tag/v1.4.2)。** 修正 Excel 儲存格內 F 分層只出現等待點、無法繼續輸入的問題，已經使用者實機確認恢復。[更新內容與驗證](docs/releases/1.4.2.md)
 
+本修正分支提供 [1.4.3-dev.1 換輸入框與 F 放開防護](docs/releases/1.4.3-dev.1.md)，供 ChatGPT App 實鍵驗收；尚未合併或正式發布。
+
 [下載版本](https://github.com/edwardhome/AI-Bopomofo/releases) · [安裝說明](docs/installation.md) · [F 分層](docs/quick-symbols.md) · [Shift 英文](docs/vim-input.md) · [詞彙匯入](docs/dictionary.md) · [自行編譯](docs/development.md) · [GitHub 命令列指南](docs/github-workflow.md)
 
 ## 1.4.2：Excel 儲存格 F 分層修正
