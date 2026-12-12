@@ -111,6 +111,9 @@ public struct FHoldGesture {
         case press(eligible: Bool, repeating: Bool)
         case release
         case observedRelease
+        /// 控制器只在監聽就緒、截止回呼或尚未進層時核對實體快照。
+        /// 已進層的普通歷史事件仍依事件時間處理，不在此查詢按鍵狀態。
+        case reconcilePhysicalKey(isDown: Bool)
         case otherKey
         /// Adapter has verified a mapped, unmodified standard Chinese chord.
         case phoneticChord
@@ -139,6 +142,8 @@ public struct FHoldGesture {
             usedLayer = false
             ownsKeyUp = true
             return [.schedule, .consume]
+        case .reconcilePhysicalKey(let isDown):
+            return isDown ? [] : handle(.observedRelease)
         case .observedRelease:
             let owned = ownsKeyUp
             let effects = handle(.release)

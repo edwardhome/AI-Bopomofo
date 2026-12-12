@@ -2,9 +2,15 @@
 
 以 [小麥注音 McBopomofo](https://github.com/openvanilla/McBopomofo) 為基礎的 macOS 繁體中文輸入法，由 [edwardhome](https://github.com/edwardhome) 維護。保留傳統注音、選字與詞庫，加入英文組字、F 數字／符號層及本機文字協助。這是獨立衍生專案，並非小麥注音官方版本。
 
-**主線固定為 `main`；目前正式版為 [1.4.2](https://github.com/edwardhome/AI-Bopomofo/releases/tag/v1.4.2)。** 修正 Excel 儲存格內 F 分層只出現等待點、無法繼續輸入的問題，已經使用者實機確認恢復。[更新內容與驗證](docs/releases/1.4.2.md)
+**主線固定為 `main`，目前主線封裝版本為 [1.4.3](docs/releases/1.4.3.md)。** 加強換輸入框與 F 放開防護，使用者仍持續觀察 ChatGPT 首字表現，尚未確認所有症狀消失。
+
+最新已發布的 GitHub Release 仍為 [1.4.2](https://github.com/edwardhome/AI-Bopomofo/releases/tag/v1.4.2)；1.4.3 本輪只合併主線及提供本機封裝。
 
 [下載版本](https://github.com/edwardhome/AI-Bopomofo/releases) · [安裝說明](docs/installation.md) · [F 分層](docs/quick-symbols.md) · [Shift 英文](docs/vim-input.md) · [詞彙匯入](docs/dictionary.md) · [自行編譯](docs/development.md) · [GitHub 命令列指南](docs/github-workflow.md)
+
+## 1.4.3：換輸入框與 F 放開防護
+
+先啟動 F 放開監聽再顯示預覽；補上遺失放開、過期放開及新 F 的交接防護。新輸入連線同步重設組字狀態，移除換框時不必要的同步等待。保留既有長按時間、ㄑㄧ／ㄑㄩ 保護與 Excel 修正。[變更與驗證範圍](docs/releases/1.4.3.md)
 
 ## 1.4.2：Excel 儲存格 F 分層修正
 

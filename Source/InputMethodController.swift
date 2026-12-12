@@ -81,6 +81,9 @@ class McBopomofoInputMethodController: IMKInputController {
     private var ruleClientBundleIdentifier: String?
     private var ruleGeneration: UInt64 = 0
     private var isHandlingInputEvent = false
+    // IMK 可在同步宿主呼叫中重入 activate/deactivate；舊事件不得繼續寫入新輸入框。
+    private var inputContextGeneration: UInt64 = 0
+    private var fHoldGeneration: UInt64 = 0
     private var ruleClientApplication: AppInputModeSession.Application?
 
     /// 只有目前啟用的 AI注音連線可套用；舊 controller 與舊前景要求自然失效。
@@ -140,7 +143,7 @@ class McBopomofoInputMethodController: IMKInputController {
     private var fHoldEntries: [QuickSymbolLayer.Entry] = []
     private var fHoldReusesReading = false
     private var fHoldOriginal: InputState?
-    private var fHoldStartedAt: TimeInterval?
+    private var fHoldTimeline = FHoldEventTimeline()
     private var symbolKeysDown = SymbolKeyOwnership()
     private var initialLetterHold = InitialLetterHoldGesture()
     private var initialLetterTimer: Timer?
@@ -375,6 +378,8 @@ class McBopomofoInputMethodController: IMKInputController {
     // MARK: - IMKStateSetting protocol methods
 
     override func activateServer(_ client: Any!) {
+        inputContextGeneration &+= 1
+        let generation = inputContextGeneration
         cancelInitialLetterHold()
         recordShiftDiagnostic(.activate)
         hideInputModeIndicator()
@@ -382,16 +387,17 @@ class McBopomofoInputMethodController: IMKInputController {
         lastInputModifiers = nil
         directEnglish = false
         textAssistant.cancel()
-        cancelFHold(client: client)
+        // 新連線不可用新 client 結算舊預覽，也不能留下舊 ASCII／QuickSymbols 狀態。
+        discardFHoldForNewContext()
         symbolKeysDown.reset()
-        UserDefaults.standard.synchronize()
-
-        // Override the keyboard layout. Use US if not set.
-        (client as? IMKTextInput)?.overrideKeyboard(
-            withKeyboardNamed: Preferences.basisKeyboardLayout)
-        // reset the state
+        state = .Empty()
+        keyHandler.clear()
+        gCurrentCandidateController?.visible = false
+        hideTooltip()
         currentClient = client
-        ruleClientBundleIdentifier = (client as? IMKTextInput)?.bundleIdentifier()
+        let bundleIdentifier = (client as? IMKTextInput)?.bundleIdentifier()
+        guard inputContextGeneration == generation else { return }
+        ruleClientBundleIdentifier = bundleIdentifier
         if Thread.isMainThread { MainActor.assumeIsolated {
             let runtime = AppInputRuleRuntime.shared
             runtime.refreshForeground()
@@ -408,14 +414,19 @@ class McBopomofoInputMethodController: IMKInputController {
         // activateServer 也必須能獨立準備傳統注音資料；不能只等 setValue 通知。
         // 載入函式有已載入檢查，不呼叫 FM，也不在每次按鍵重新讀檔。
         LanguageModelManager.loadDataModel(keyHandler.inputMode)
-        keyHandler.clear()
         keyHandler.syncWithPreferences()
+        // UserDefaults 已提供快取及自動持久化；換框不強制等待同步寫入。
+        (client as? IMKTextInput)?.overrideKeyboard(
+            withKeyboardNamed: Preferences.basisKeyboardLayout)
+        guard inputContextGeneration == generation else { return }
         applyAppInputRuleIfSafe()
 
         (NSApp.delegate as? AppDelegate)?.checkForUpdate()
     }
 
     override func deactivateServer(_ client: Any!) {
+        inputContextGeneration &+= 1
+        let generation = inputContextGeneration
         cancelInitialLetterHold()
         recordShiftDiagnostic(.deactivate)
         hideInputModeIndicator()
@@ -423,7 +434,10 @@ class McBopomofoInputMethodController: IMKInputController {
         if let assistance = state as? InputState.Assistance { state = assistance.original }
         textAssistant.cancel()
         if fHoldGesture.phase == .pending { _ = applyFHold(.otherKey, client: client) }
+        guard inputContextGeneration == generation else { return }
         cancelFHold(client: client)
+        guard inputContextGeneration == generation else { return }
+        fHoldTimeline.cancel()
         symbolKeysDown.reset()
         if Thread.isMainThread { MainActor.assumeIsolated {
             if AppInputRuleRuntime.shared.activeController === self {
@@ -438,31 +452,45 @@ class McBopomofoInputMethodController: IMKInputController {
     }
 
     override func setValue(_ value: Any!, forTag tag: Int, client: Any!) {
+        let rawMode = value as? String ?? InputMode.bopomofo.rawValue
+        let newInputMode: InputMode = rawMode == InputMode.plainBopomofo.rawValue
+            ? .plainBopomofo : .bopomofo
+        // 僅略過同一接收者在按鍵同步往返中的同模式重入通知。
+        // 位址相同是冪等的充分條件，位址不同不推定換框（IMK 可能更換代理）。
+        // 一般重新選用 AI注音仍走既有模式還原流程。
+        if isHandlingInputEvent, keyHandler.inputMode == newInputMode,
+           let current = currentClient as AnyObject?, let incoming = client as AnyObject?,
+           current === incoming {
+            return
+        }
+        inputContextGeneration &+= 1
+        let generation = inputContextGeneration
         cancelInitialLetterHold()
         recordShiftDiagnostic(.setValue)
         hideInputModeIndicator()
         if let assistance = state as? InputState.Assistance {
             handle(state: assistance.original, client: client)
         }
+        guard inputContextGeneration == generation else { return }
         textAssistant.cancel()
         cancelFHold(client: client)
-        let rawMode = value as? String ?? InputMode.bopomofo.rawValue
+        guard inputContextGeneration == generation else { return }
         if directEnglish {
             commitComposition(client)
+            guard inputContextGeneration == generation else { return }
             keyHandler.clear()
             handle(state: .EmptyIgnoringPreviousState(), client: client)
+            guard inputContextGeneration == generation else { return }
         }
         directEnglish = false
         shiftGesture.reset()
         // A cached, retired mode must still use a valid language model after upgrading.
-        let newInputMode: InputMode = rawMode == InputMode.plainBopomofo.rawValue
-            ? .plainBopomofo : .bopomofo
         LanguageModelManager.loadDataModel(newInputMode)
         // Restore the client layout even when the internal input mode is unchanged.
         (client as? IMKTextInput)?.overrideKeyboard(
             withKeyboardNamed: Preferences.basisKeyboardLayout)
+        guard inputContextGeneration == generation else { return }
         if keyHandler.inputMode != newInputMode {
-            UserDefaults.standard.synchronize()
             // Remember to override the keyboard layout again -- treat this as an activate event.
             keyHandler.clear()
             keyHandler.inputMode = newInputMode
@@ -477,24 +505,33 @@ class McBopomofoInputMethodController: IMKInputController {
     // MARK: - IMKServerInput protocol methods
 
     override func commitComposition(_ client: Any!) {
+        let generation = inputContextGeneration
         cancelInitialLetterHold()
         if let assistance = state as? InputState.Assistance { state = assistance.original }
         textAssistant.cancel()
         if fHoldGesture.phase == .pending {
             _ = applyFHold(.otherKey, client: client)
         }
+        guard inputContextGeneration == generation else { return }
         cancelFHold(client: client)
+        guard inputContextGeneration == generation else { return }
         if state is InputState.QuickSymbols {
-            keyHandler.endQuickSymbols(with: state) { self.handle(state: $0, client: client) }
+            keyHandler.endQuickSymbols(with: state) {
+                guard self.inputContextGeneration == generation else { return }
+                self.handle(state: $0, client: client)
+            }
+            guard inputContextGeneration == generation else { return }
             if !(state is InputState.ASCII) { return }
         }
         if let ascii = state as? InputState.ASCII {
             keyHandler.clear()
             handle(state: .Committing(poppedText: ascii.composingBuffer), client: client)
+            guard inputContextGeneration == generation else { return }
             handle(state: .Empty(), client: client)
             return
         }
         keyHandler.handleForceCommit(stateCallback: { newState in
+            guard self.inputContextGeneration == generation else { return }
             self.handle(state: newState, client: client)
         })
     }
@@ -716,20 +753,48 @@ class McBopomofoInputMethodController: IMKInputController {
     }
 
     private func cancelFHold(client: Any?) {
+        let generation = inputContextGeneration
+        let pressGeneration = fHoldGeneration
         _ = applyFHold(.cancel, client: client)
+        guard inputContextGeneration == generation, fHoldGeneration == pressGeneration else { return }
         pendingFEvent = nil
+    }
+
+    /// 連線已更換時只清本地狀態，不向新的輸入框重播、提交或清除 marked text。
+    private func discardFHoldForNewContext() {
+        fHoldGeneration &+= 1
+        fHoldContext.cancel()
+        fReleaseMonitor.stop()
+        fHoldTimer.cancel()
+        fHoldTimeline.cancel()
+        fHoldGesture = FHoldGesture()
+        pendingFEvent = nil
+        fHoldEntries = []
+        fHoldReusesReading = false
+        fHoldOriginal = nil
+    }
+
+    private var physicalFIsDown: Bool {
+        CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(kVK_ANSI_F))
+            || CGEventSource.keyState(.hidSystemState, key: CGKeyCode(kVK_ANSI_F))
     }
 
     @discardableResult
     private func applyFHold(_ gestureEvent: FHoldGesture.Event, client: Any?) -> Bool {
+        let wasHandlingInputEvent = isHandlingInputEvent
+        isHandlingInputEvent = true
+        defer { isHandlingInputEvent = wasHandlingInputEvent }
+        let generation = inputContextGeneration
+        let pressGeneration = fHoldGeneration
         let effects = fHoldGesture.handle(gestureEvent)
         for effect in effects {
+            guard inputContextGeneration == generation, fHoldGeneration == pressGeneration else { return true }
             switch effect {
             case .schedule:
                 // Key-down 立即顯示可撤回的原字；引擎直到短按確定才接收一次事件。
                 fHoldTimer.cancel()
                 let started = pendingFEvent?.timestamp ?? ProcessInfo.processInfo.systemUptime
-                fHoldStartedAt = started
+                fHoldTimeline.begin(at: started)
                 let literal = pendingFEvent?.characters ?? "f"
                 let preview: String
                 if directEnglish || state is InputState.ASCII {
@@ -737,38 +802,56 @@ class McBopomofoInputMethodController: IMKInputController {
                 } else if let key = literal.utf16.first {
                     preview = keyHandler.fHoldPreview(key: key) ?? literal
                 } else { preview = literal }
-                handle(state: InputState.PendingF(original: state, preview: fHoldReusesReading ? "" : preview), client: client)
                 guard let receiver = client as? IMKTextInput else {
                     _ = applyFHold(.release, client: client); continue
                 }
                 let token = fHoldContext.begin(receiver: receiver as AnyObject)
-                guard fReleaseMonitor.start(onRelease: { [weak self] releasedAt in
+                // 先接上放開監聽，再向宿主送預覽。setMarkedText 是同步 IPC，
+                // ChatGPT 等宿主換框時可能延遲或重入生命週期通知。
+                let listening = fReleaseMonitor.start(onRelease: { [weak self] releasedAt in
                     guard let self, let receiver = self.fHoldContext.resolve(token) else { return }
+                    guard self.fHoldTimeline.acceptsRelease(at: releasedAt) else { return }
                     guard !IsSecureEventInputEnabled() else { self.cancelFHold(client: receiver); return }
                     self.advanceFHold(to: releasedAt, client: receiver)
+                    guard self.fHoldContext.resolve(token) != nil else { return }
                     self.applyFHold(.observedRelease, client: receiver)
-                }) else {
-                    _ = applyFHold(.release, client: client)
-                    continue
-                }
-                // 只排一次截止工作，不使用 10 ms 輪詢，也不混用 NSEvent 與 uptime 時鐘。
-                // 留 2 ms 避免「恰好門檻」誤判；事件到達仍以事件時間結算邊界。
-                let delay = fHoldGesture.delay
-                fHoldTimer.schedule(after: delay + 0.002) { [weak self] in
+                }, onUnavailable: { [weak self] in
                     guard let self, let receiver = self.fHoldContext.resolve(token) else { return }
                     guard !IsSecureEventInputEnabled() else { self.cancelFHold(client: receiver); return }
-                    guard self.fReleaseMonitor.isEnabled, CGPreflightListenEventAccess() else {
-                        self.applyFHold(.release, client: receiver); return
+                    // 監聽中斷不是長按證據，不能用現在時間虛構一個 F key-up。
+                    self.applyFHold(.observedRelease, client: receiver)
+                })
+                guard fHoldContext.resolve(token) != nil else { continue }
+                guard listening, physicalFIsDown else {
+                    // key-down 已在佇列中耽擱，F 可能在監聽就緒前便放開。
+                    _ = applyFHold(.reconcilePhysicalKey(isDown: false), client: client)
+                    continue
+                }
+                handle(state: InputState.PendingF(original: state, preview: fHoldReusesReading ? "" : preview), client: client)
+                guard fHoldContext.resolve(token) != nil else { continue }
+                guard physicalFIsDown else {
+                    _ = applyFHold(.reconcilePhysicalKey(isDown: false), client: client); continue
+                }
+                // 只排一次，從原始事件起點扣除宿主往返時間，不再重等一個完整門檻。
+                // 留 2 ms，恰好門檻仍屬普通打字。
+                let delay = fHoldGesture.delay
+                let remaining = fHoldTimeline.remaining(now: ProcessInfo.processInfo.systemUptime, delay: delay) ?? delay
+                fHoldTimer.schedule(after: remaining + 0.002) { [weak self] in
+                    guard let self, let receiver = self.fHoldContext.resolve(token) else { return }
+                    guard !IsSecureEventInputEnabled() else { self.cancelFHold(client: receiver); return }
+                    guard self.fReleaseMonitor.isEnabled, CGPreflightListenEventAccess(), self.physicalFIsDown else {
+                        self.applyFHold(.reconcilePhysicalKey(isDown: false), client: receiver); return
                     }
-                    self.applyFHold(.elapsed(delay + 0.002), client: receiver)
+                    self.advanceFHold(to: ProcessInfo.processInfo.systemUptime, client: receiver)
                 }
             case .invalidate:
                 // 只在手勢結束或取消時清理；提前進入分層不能走這個分支。
-                restorePendingF(client: client)
-                fHoldStartedAt = nil
+                // 先撤掉回呼權限，才呼叫可能重入的宿主，防止舊工作再次進層。
+                fHoldTimeline.finish()
                 fHoldContext.cancel()
                 fReleaseMonitor.stop()
                 fHoldTimer.cancel()
+                restorePendingF(client: client)
             case .replayTap:
                 if let pending = pendingFEvent {
                     pendingFEvent = nil
@@ -777,6 +860,7 @@ class McBopomofoInputMethodController: IMKInputController {
                     if fHoldReusesReading { continue }
                     if directEnglish {
                         handle(state: .Committing(poppedText: pending.characters ?? "f"), client: client)
+                        guard inputContextGeneration == generation, fHoldGeneration == pressGeneration else { return true }
                         handle(state: .Empty(), client: client)
                     } else {
                         _ = handleTextEvent(pending, client: client)
@@ -790,19 +874,24 @@ class McBopomofoInputMethodController: IMKInputController {
                 // 由下一個引擎狀態一次替換預覽；有既有中文時仍保留原本提交流程。
                 if let pending = state as? InputState.PendingF { state = pending.original }
                 let began = keyHandler.beginFHold(with: state) {
+                    guard self.inputContextGeneration == generation, self.fHoldGeneration == pressGeneration else { return }
                     let next = ($0 as? InputState.QuickSymbols)?.replacingEntries(self.fHoldEntries) ?? $0
                     self.handle(state: next, client: client)
                 }
+                guard inputContextGeneration == generation, fHoldGeneration == pressGeneration else { return true }
                 if !began {
                     // 防禦性失敗路徑：沒有下一個分層狀態時，還原畫面後再走原本短按回退。
                     handle(state: state, client: client)
                 }
+                guard inputContextGeneration == generation, fHoldGeneration == pressGeneration else { return true }
                 if !began, !fHoldReusesReading, let pending = pendingFEvent {
                     if directEnglish {
                         handle(state: .Committing(poppedText: pending.characters ?? "f"), client: client)
+                        guard inputContextGeneration == generation, fHoldGeneration == pressGeneration else { return true }
                         handle(state: .Empty(), client: client)
                     } else { _ = handleTextEvent(pending, client: client) }
                 }
+                guard inputContextGeneration == generation, fHoldGeneration == pressGeneration else { return true }
                 if !began {
                     pendingFEvent = nil
                     _ = applyFHold(.cancel, client: client)
@@ -810,11 +899,15 @@ class McBopomofoInputMethodController: IMKInputController {
                 // 空手長按放開時需要重播；只有真正結束手勢才清除原始事件。
             case .endLayer:
                 if let symbols = state as? InputState.QuickSymbols, symbols.held {
-                    keyHandler.endQuickSymbols(with: state) { self.handle(state: $0, client: client) }
+                    keyHandler.endQuickSymbols(with: state) {
+                        guard self.inputContextGeneration == generation, self.fHoldGeneration == pressGeneration else { return }
+                        self.handle(state: $0, client: client)
+                    }
                 }
             case .consume: break
             }
         }
+        guard inputContextGeneration == generation, fHoldGeneration == pressGeneration else { return true }
         if fHoldGesture.phase == .idle { pendingFEvent = nil; fHoldEntries = []; fHoldReusesReading = false; fHoldOriginal = nil }
         // F 的放開可能先由被動監聽器送達；套用最近觀察到的 Shift 狀態，
         // 原組字若來自 Shift 英文，避免包裝狀態留下過期模式。
@@ -839,8 +932,8 @@ class McBopomofoInputMethodController: IMKInputController {
 
     // An event can arrive after the deadline but before a busy run loop fires the timer.
     private func advanceFHold(to timestamp: TimeInterval, client: Any?) {
-        guard let started = fHoldStartedAt else { return }
-        _ = applyFHold(.elapsed(timestamp - started), client: client)
+        guard let elapsed = fHoldTimeline.elapsed(at: timestamp) else { return }
+        _ = applyFHold(.elapsed(elapsed), client: client)
     }
 
     @objc private func importTechnicalTerms(_ sender: Any?) {
@@ -852,6 +945,7 @@ class McBopomofoInputMethodController: IMKInputController {
     }
 
     override func handle(_ maybeEvent: NSEvent!, client: Any!) -> Bool {
+        let generation = inputContextGeneration
         if Thread.isMainThread { MainActor.assumeIsolated {
             LearningRuntime.shared.noteActivity(secure: IsSecureEventInputEnabled())
             refreshLearningSnapshotIfIdle()
@@ -873,6 +967,7 @@ class McBopomofoInputMethodController: IMKInputController {
             applyAppInputRuleIfSafe()
         }
         updateInitialLetterHold(for: event, client: client)
+        guard inputContextGeneration == generation else { return true }
 
         // 副駕駛提示不得攔住 F 手勢或快捷鍵；先恢復原組字再走既有流程。
         if let automatic = state as? InputState.AutomaticAssistance {
@@ -911,9 +1006,27 @@ class McBopomofoInputMethodController: IMKInputController {
             recordShiftDiagnostic(.keyDownReset)
             shiftGesture.reset()
         }
+        guard inputContextGeneration == generation else { return true }
         if event.type == .keyDown || event.type == .keyUp {
-            advanceFHold(to: event.timestamp, client: client)
+            let isF = event.keyCode == UInt16(kVK_ANSI_F)
+            if isF, event.type == .keyUp, fHoldTimeline.startedAt != nil,
+               !fHoldTimeline.acceptsRelease(at: event.timestamp) {
+                // 上一次被 passive tap 結算的 key-up，不能結束新按下的 F。
+                return true
+            }
+            if isF, event.type == .keyDown, !event.isARepeat, fHoldGesture.phase != .idle {
+                // 新 key-down 是舊 F 已經放開的證據。漏放開也不能永久吃掉新 F。
+                guard fHoldTimeline.startedAt.map({ event.timestamp > $0 }) ?? true else { return true }
+                _ = applyFHold(.observedRelease, client: client)
+            } else if fHoldGesture.phase == .pending, !(isF && event.type == .keyUp), !physicalFIsDown {
+                // Timer 尚未處理時，下一鍵也可能先到。缺少按住證據時保留普通字，
+                // 不把宿主延遲當作長按。已進層事件仍尊重原時間與被動放開通知。
+                _ = applyFHold(.reconcilePhysicalKey(isDown: false), client: client)
+            } else {
+                advanceFHold(to: event.timestamp, client: client)
+            }
         }
+        guard inputContextGeneration == generation else { return true }
         // Keep ownership until key-up even when F was released before a symbol key.
         if event.type == .keyUp, symbolKeysDown.keyUp(event.keyCode) { return true }
 
@@ -926,6 +1039,7 @@ class McBopomofoInputMethodController: IMKInputController {
                 && event.modifierFlags.intersection(forbidden).isEmpty
                 && keyHandler.canBeginFHold(with: state)
             if fHoldGesture.phase == .idle && eligible && !event.isARepeat {
+                fHoldGeneration &+= 1
                 fHoldGesture = FHoldGesture(delayMilliseconds: Preferences.fHoldDelayMilliseconds)
                 pendingFEvent = event
                 fHoldEntries = Preferences.fSymbolEntries
@@ -950,8 +1064,8 @@ class McBopomofoInputMethodController: IMKInputController {
             // 回呼先到、實鍵較早時仍以原事件時間保護快速打字。
             if earlyChord {
                 _ = applyFHold(.phoneticChord, client: client)
-            } else if let started = fHoldStartedAt {
-                _ = applyFHold(.otherKeyAtElapsed(event.timestamp - started), client: client)
+            } else if let elapsed = fHoldTimeline.elapsed(at: event.timestamp) {
+                _ = applyFHold(.otherKeyAtElapsed(elapsed), client: client)
             } else { _ = applyFHold(.otherKey, client: client) }
             // 未映射的可列印文字回到普通輸入；不吞掉使用者的下一個字母。
             if let symbols = state as? InputState.QuickSymbols, symbols.held,
@@ -965,6 +1079,7 @@ class McBopomofoInputMethodController: IMKInputController {
                     event.keyCode != UInt16(kVK_Shift) && event.keyCode != UInt16(kVK_RightShift) {
             _ = applyFHold(.otherKey, client: client)
         }
+        guard inputContextGeneration == generation else { return true }
 
         // The first chord key must acquire ownership after it activates the layer,
         // before normal text routing handles that same key exactly once.
@@ -1022,16 +1137,23 @@ class McBopomofoInputMethodController: IMKInputController {
     }
 
     private func handleTextEvent(_ event: NSEvent, client: Any?) -> Bool {
+        // 被動放開與 Timer 也會回放短 F，不一定經過 override handle 的作用域。
+        let wasHandlingInputEvent = isHandlingInputEvent
+        isHandlingInputEvent = true
+        defer { isHandlingInputEvent = wasHandlingInputEvent }
+        let generation = inputContextGeneration
         textAssistant.cancel()
         var textFrame = NSRect.zero
         let attributes: [AnyHashable: Any]? = (client as? IMKTextInput)?.attributes(
             forCharacterIndex: 0, lineHeightRectangle: &textFrame)
+        guard inputContextGeneration == generation else { return true }
         let useVerticalMode =
             (attributes?["IMKTextOrientation"] as? NSNumber)?.intValue == 0 || false
         let input = KeyHandlerInput(event: event, isVerticalMode: useVerticalMode)
 
         let heldBefore = (state as? InputState.QuickSymbols).flatMap { $0.held ? $0.editingComposition : nil }
         let result = keyHandler.handle(input: input, state: state) { newState in
+            guard self.inputContextGeneration == generation else { return }
             if let before = heldBefore, let after = (newState as? InputState.QuickSymbols)?.editingComposition,
                before.raw != after.raw || before.displayCursor != after.displayCursor {
                 _ = self.fHoldGesture.handle(.layerCommand)
@@ -1042,6 +1164,7 @@ class McBopomofoInputMethodController: IMKInputController {
                 InputFeedback.beep()
             }
         }
+        guard inputContextGeneration == generation else { return true }
         releaseShiftCompositionIfNeeded(client: client)
         return result
     }
@@ -1163,6 +1286,7 @@ class McBopomofoInputMethodController: IMKInputController {
 extension McBopomofoInputMethodController {
 
     func handle(state newState: InputState, client: Any?) {
+        let generation = inputContextGeneration
         if (newState as? InputState.ShiftASCII)?.session.canLowercaseInitialLetter != true {
             cancelInitialLetterHold()
         }
@@ -1192,9 +1316,11 @@ extension McBopomofoInputMethodController {
             gCurrentCandidateController?.selectedCandidateIndex = UInt(assistance.selectedIndex)
         case let newState as InputState.Deactivated:
             handle(state: newState, previous: previous, client: client)
+            guard inputContextGeneration == generation else { return }
             state = .Empty()
         case let newState as InputState.SwitchingInputSource:
             handle(state: newState, previous: previous, client: client)
+            guard inputContextGeneration == generation else { return }
             state = .Empty()
             if !InputSourceHelper.selectInputSource(withID: newState.sourceID) {
                 NSLog("Unable to switch to input source: %@", newState.sourceID)
@@ -1246,6 +1372,7 @@ extension McBopomofoInputMethodController {
         default:
             break
         }
+        guard inputContextGeneration == generation else { return }
         textAssistant.schedule(state: state, controller: self)
     }
 
@@ -1836,19 +1963,21 @@ private final class FReleaseMonitor {
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var onRelease: ((TimeInterval) -> Void)?
+    private var onUnavailable: (() -> Void)?
     var isEnabled: Bool { tap.map { CGEvent.tapIsEnabled(tap: $0) } ?? false }
 
-    func start(onRelease: @escaping (TimeInterval) -> Void) -> Bool {
+    func start(onRelease: @escaping (TimeInterval) -> Void, onUnavailable: @escaping () -> Void) -> Bool {
         stop()
         guard CGPreflightListenEventAccess(), !IsSecureEventInputEnabled() else { return false }
         self.onRelease = onRelease
+        self.onUnavailable = onUnavailable
         let mask = CGEventMask(1) << CGEventType.keyUp.rawValue
         guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap,
             options: .listenOnly, eventsOfInterest: mask, callback: { _, type, event, info in
                 guard let info else { return Unmanaged.passUnretained(event) }
                 let monitor = Unmanaged<FReleaseMonitor>.fromOpaque(info).takeUnretainedValue()
                 if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-                    monitor.onRelease?(ProcessInfo.processInfo.systemUptime)
+                    monitor.onUnavailable?()
                 } else if type == .keyUp,
                           event.getIntegerValueField(.keyboardEventKeycode) == Int64(kVK_ANSI_F) {
                     monitor.onRelease?(Double(event.timestamp) / 1_000_000_000)
@@ -1856,10 +1985,11 @@ private final class FReleaseMonitor {
                 return Unmanaged.passUnretained(event)
             }, userInfo: Unmanaged.passUnretained(self).toOpaque()) else {
             self.onRelease = nil
+            self.onUnavailable = nil
             return false
         }
         guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
-            CFMachPortInvalidate(tap); self.onRelease = nil; return false
+            CFMachPortInvalidate(tap); self.onRelease = nil; self.onUnavailable = nil; return false
         }
         self.tap = tap; self.source = source
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
@@ -1869,6 +1999,7 @@ private final class FReleaseMonitor {
 
     func stop() {
         onRelease = nil
+        onUnavailable = nil
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         if let tap { CFMachPortInvalidate(tap) }
         source = nil; tap = nil
